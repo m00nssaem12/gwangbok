@@ -1059,8 +1059,8 @@ const MAPS = {
       { k: 'hanjiWin', id: 'win', x: 11, y: 1, w: 2, h: 2, wall: 1, light: 'rgba(255,255,255,0)' },
       { k: 'doorWood', id: 'door', x: 15, y: 1, w: 1, h: 2, wall: 1 },
       { k: 'table', id: 'radio', x: 3, y: 4, w: 2, h: 1, item: 'radio' },
-      { k: 'jar', id: 'jarA', x: 1, y: 11, w: 1, h: 1 }, { k: 'jar', id: 'jarB', x: 2, y: 11, w: 1, h: 1 },
-      { k: 'jar', id: 'jarC', x: 1, y: 12, w: 1, h: 1 }, { k: 'jar', id: 'jarD', x: 2, y: 12, w: 1, h: 1 },
+      { k: 'jar', id: 'jarA', x: 1, y: 12, w: 1, h: 1 }, { k: 'jar', id: 'jarB', x: 2, y: 12, w: 1, h: 1 },
+      { k: 'jar', id: 'jarC', x: 3, y: 12, w: 1, h: 1 }, { k: 'jar', id: 'jarD', x: 4, y: 12, w: 1, h: 1 },
       { k: 'tree', id: 'tree', x: 16, y: 5, w: 1, h: 1 },
       { k: 'bench', id: 'bench', x: 12, y: 11, w: 3, h: 1 }
     ],
@@ -1124,7 +1124,7 @@ function updateNPCs(dt) {
   for (const n of NPCS) {
     if (!n.path || !npcVisible(n)) continue;
     if (n.moving) {
-      n.t += dt * (n.speed || 2); n.anim += dt;
+      n.t += dt * (n.speed || 2) * (n.patrol ? POLICE[diffOf()].speed : 1); n.anim += dt;
       if (n.t >= 1) { n.x = n.tx; n.y = n.ty; n.moving = false; n.t = 0; }
       continue;
     }
@@ -1133,7 +1133,7 @@ function updateNPCs(dt) {
     if (n.x === gx && n.y === gy) {
       if (n.loop) n.pi = (n.pi + 1) % n.path.length;
       else { if (n.pi + n.dirn < 0 || n.pi + n.dirn >= n.path.length) n.dirn *= -1; n.pi += n.dirn; }
-      n.waitT = n.wait || 0;
+      n.waitT = (n.wait || 0) * (n.patrol ? POLICE[diffOf()].wait : 1);
       const [nx2, ny2] = n.path[n.pi]; n.dir = Math.abs(nx2 - n.x) >= Math.abs(ny2 - n.y) ? (nx2 > n.x ? 'right' : 'left') : (ny2 > n.y ? 'down' : 'up');
       continue;
     }
@@ -1144,11 +1144,13 @@ function updateNPCs(dt) {
     if (!blocked) Object.assign(n, { moving: true, tx: nx, ty: ny, t: 0 });
   }
 }
-// 순사가 바라보는 방향으로 3칸까지 (막힌 곳 전까지)
+// 순사 난이도: 쉬움은 느리고 2칸만, 보통은 3칸, 어려움은 조금 빠르고 3칸
+const POLICE = { easy: { sight: 2, speed: .8, wait: 1.5 }, normal: { sight: 3, speed: 1, wait: 1 }, hard: { sight: 3, speed: 1.2, wait: .8 } };
+// 순사가 바라보는 방향으로 정해진 칸까지 (막힌 곳 전까지)
 function sightTiles(n) {
   const out = [], [dx, dy] = DIRS[n.dir];
   const ox = n.moving ? n.tx : n.x, oy = n.moving ? n.ty : n.y;
-  for (let d = 1; d <= 3; d++) { const x = ox + dx * d, y = oy + dy * d; if (!floorTile(x, y) || solidObjAt(x, y)) break; out.push([x, y]); }
+  for (let d = 1; d <= POLICE[diffOf()].sight; d++) { const x = ox + dx * d, y = oy + dy * d; if (!floorTile(x, y) || solidObjAt(x, y)) break; out.push([x, y]); }
   return out;
 }
 function checkSpotted() {
@@ -1609,7 +1611,7 @@ function openEndings(back, pick) {
 /* ===================== 메뉴 / 타이틀 ===================== */
 
 /* ===================== 난이도 · 소리 · 저장 슬롯 ===================== */
-const DIFF = { easy: { name: '쉬움', desc: '누구에게 가야 할지 말풍선과 목표로 알려 줘요.' }, normal: { name: '보통', desc: '말풍선과 목표 표시가 없어요. 틀리면 다시 말을 걸어야 해요.' }, hard: { name: '어려움', desc: '보통에 더해, 길잡이 힌트가 시대마다 3번뿐이고 연표는 틀리면 처음부터예요.' } };
+const DIFF = { easy: { name: '쉬움', desc: '누구에게 가야 할지 말풍선과 목표로 알려 줘요. 순사가 느리고 2칸까지만 봐요.' }, normal: { name: '보통', desc: '말풍선과 목표 표시가 없어요. 틀리면 다시 말을 걸어야 해요.' }, hard: { name: '어려움', desc: '보통에 더해, 길잡이 힌트가 시대마다 3번뿐이고 연표는 틀리면 처음부터예요. 순사도 조금 더 빨라요.' } };
 const diffOf = () => (S && S.diff) || 'easy';
 const HINTS_PER_ERA = 3;
 function openSound(back) {
@@ -2575,7 +2577,7 @@ const STORY = {
       async jarD() { return jarCheck('텅 빈 장독이다.'); },
       async jarC() {
         const f = F();
-        if (f.askFlag && !f.gaveFlag && !has('oldflag')) {
+        if (f.radio && !f.gaveFlag && !has('oldflag')) {
           await say('', '장독 안쪽 깊은 곳에서 기름종이에 싼 무언가가 나왔다.');
           give('oldflag');
           return say('', '낡은 태극기다. 괘가 조금 삐뚤빼뚤하다…\n이건, 그날 순이와 함께 그린 태극기다.');
@@ -2607,7 +2609,7 @@ async function declPiece(id, found, idle) {
   if (f.e2start && !f.gaveDecl && !f['p_' + id]) { f['p_' + id] = true; await say('', found); give('decl'); return; }
   return say('', idle);
 }
-async function jarCheck(line) { return say('', F().askFlag && !F().gaveFlag && !has('oldflag') ? line + ' 여기는 아닌 것 같다.' : line); }
+async function jarCheck(line) { return say('', F().radio && !F().gaveFlag && !has('oldflag') ? line + ' 여기는 아닌 것 같다.' : line); }
 
 async function finale() {
   await puzzleTimeline();
